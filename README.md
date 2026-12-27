@@ -1,5 +1,9 @@
 # dsh-desk-migrate
 
+[![npm version](https://img.shields.io/npm/v/dsh-desk-migrate?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-desk-migrate)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-3366CC?style=flat-square&labelColor=2B3245)](LICENSE)
+[![dshfind downloads](https://dshfind.com/api/badge/PerryLink/dsh-desk-migrate?metric=downloads)](https://dshfind.com/plugins/PerryLink/dsh-desk-migrate?ref=badge)
+
 简体中文 | [English](README-en.md)
 
 **面向 DeepSeek Harness 的存量桌面 Agent 五步安全迁移插件：覆盖 Cursor（`.cursor/rules`、`mcp.json`）、WorkBuddy 本地配置/技能与 OpenClaw 会话，内置明文 API Key 自动剥离（引导转入 `dsh-keyseam`）、冲突评估、时间戳快照备份与一键完整回滚。**
@@ -33,6 +37,11 @@ dsh --profile <name> --dump-config | Select-String 'perrylink-desk-migrate'
 > 只读扫描我当前项目目录的 Cursor `.cursor/rules` 和 `mcp.json`，检查有没有明文 API Key 和目标目录冲突，先给我看迁移计划，确认后再带快照备份执行迁移。
 
 卸载请执行 `dsh plugin --profile <name> remove dsh-desk-migrate`。
+
+
+### 从 DSH Desktop 市场安装
+
+所有 PerryLink 插件均可在 DSH Desktop 内置市场中浏览：**市场 → 来源 → 添加来源 → 粘贴** `https://perrylink-dsh-catalog.perrylink.workers.dev/catalog-source.json` **→ 选中**。安装仍需通过市场的 npm 身份校验与你的确认。
 
 ## 核心能力
 
@@ -74,7 +83,7 @@ dsh --profile <name> --dump-config | Select-String 'perrylink-desk-migrate'
 
 - **DeepSeek Harness**：`>=0.4.0-rc.1 <0.5.0-0`
 - **Node.js**：`>=24.9.0 <25`
-- **Peer Dependencies**：`@deepseek-ai/dsh-tools >=0.4.0-rc.1 <0.5.0-0`、`cordis ^4.0.0`
+- **Peer Dependencies**：`@deepseek-ai/dsh-tools >=0.4.0-rc.1 <0.5.0-0`、`@deepseek-ai/cordis >=4.0.5 <5.0.0`
 
 ## FAQ
 
