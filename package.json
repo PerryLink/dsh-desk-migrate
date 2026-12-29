@@ -1,6 +1,6 @@
 {
   "name": "dsh-desk-migrate",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "5-step guarded migrator from Cursor, WorkBuddy, and OpenClaw to DSH with plaintext secret stripping and full rollback",
   "license": "Apache-2.0",
   "author": "PerryLink",
@@ -73,5 +73,13 @@
     "@deepseek-ai/dsh-tools": "0.4.0-alpha.1",
     "@types/node": "^24.0.0",
     "typescript": "^5.8.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/PerryLink/dsh-desk-migrate.git"
+  },
+  "homepage": "https://github.com/PerryLink/dsh-desk-migrate#readme",
+  "bugs": {
+    "url": "https://github.com/PerryLink/dsh-desk-migrate/issues"
   }
 }
