@@ -58,7 +58,7 @@ test('desk-migrate 5-step safety loop: scan, secret strip, conflict diff, backup
   }
 });
 
-test('plugin entry registers 4 tools', () => {
+test('plugin entry registers 6 tools', () => {
   assert.equal(name, 'dsh-desk-migrate');
   assert.deepEqual(inject, ['tools']);
   const registered = [];
@@ -75,6 +75,6 @@ test('plugin entry registers 4 tools', () => {
       cleanup = fn();
     },
   });
-  assert.equal(registered.length, 4);
+  assert.equal(registered.length, 6);
   cleanup();
 });

@@ -12,12 +12,28 @@ import {
 } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 
-export type MigrateSourceKind = 'cursor' | 'workbuddy' | 'openclaw';
+export type MigrateSourceKind =
+  | 'cursor'
+  | 'workbuddy'
+  | 'openclaw'
+  | 'claude-code'
+  | 'codex'
+  | 'opencode'
+  | 'hermes';
+
+export type MigrateCategory =
+  | 'rules'
+  | 'mcp_config'
+  | 'skills'
+  | 'session'
+  | 'agents'
+  | 'hooks'
+  | 'lsp';
 
 export interface DiscoveredItem {
   id: string;
   source: MigrateSourceKind;
-  category: 'rules' | 'mcp_config' | 'skills' | 'session';
+  category: MigrateCategory;
   sourcePath: string;
   targetRelPath: string;
   bytes: number;
@@ -104,28 +120,53 @@ export function scanMigrateSources(input: {
     const absRoot = resolve(src.rootDir);
     if (!existsSync(absRoot)) continue;
 
-    const candidates: Array<{ category: DiscoveredItem['category']; filePath: string; targetSubdir: string }> = [];
+    const candidates: Array<{
+      category: MigrateCategory;
+      filePath: string;
+      targetSubdir: string;
+      baseDir?: string;
+    }> = [];
+
+    const addWalk = (dir: string, category: MigrateCategory, targetSubdir: string) => {
+      for (const f of walkFiles(dir)) {
+        candidates.push({ category, filePath: f, targetSubdir, baseDir: dir });
+      }
+    };
+    const addFile = (filePath: string, category: MigrateCategory, targetSubdir: string) => {
+      if (existsSync(filePath)) {
+        candidates.push({ category, filePath, targetSubdir });
+      }
+    };
 
     if (src.source === 'cursor') {
-      for (const f of walkFiles(join(absRoot, '.cursor', 'rules'))) {
-        candidates.push({ category: 'rules', filePath: f, targetSubdir: 'migrated/cursor/rules' });
-      }
-      const mcp = join(absRoot, '.cursor', 'mcp.json');
-      if (existsSync(mcp)) {
-        candidates.push({ category: 'mcp_config', filePath: mcp, targetSubdir: 'migrated/cursor' });
-      }
+      addWalk(join(absRoot, '.cursor', 'rules'), 'rules', 'migrated/cursor/rules');
+      addWalk(join(absRoot, '.cursor', 'agents'), 'agents', 'migrated/cursor/agents');
+      addFile(join(absRoot, '.cursor', 'mcp.json'), 'mcp_config', 'migrated/cursor');
+      addFile(join(absRoot, '.cursor', 'hooks.json'), 'hooks', 'migrated/cursor');
     } else if (src.source === 'workbuddy') {
-      for (const f of walkFiles(join(absRoot, 'skills'))) {
-        candidates.push({ category: 'skills', filePath: f, targetSubdir: 'migrated/workbuddy/skills' });
-      }
-      const cfg = join(absRoot, 'config.json');
-      if (existsSync(cfg)) {
-        candidates.push({ category: 'mcp_config', filePath: cfg, targetSubdir: 'migrated/workbuddy' });
-      }
+      addWalk(join(absRoot, 'skills'), 'skills', 'migrated/workbuddy/skills');
+      addFile(join(absRoot, 'config.json'), 'mcp_config', 'migrated/workbuddy');
     } else if (src.source === 'openclaw') {
-      for (const f of walkFiles(join(absRoot, 'sessions'))) {
-        candidates.push({ category: 'session', filePath: f, targetSubdir: 'migrated/openclaw/sessions' });
-      }
+      addWalk(join(absRoot, 'sessions'), 'session', 'migrated/openclaw/sessions');
+    } else if (src.source === 'claude-code') {
+      addFile(join(absRoot, '.claude', 'settings.json'), 'hooks', 'migrated/claude-code');
+      addFile(join(absRoot, '.claude.json'), 'mcp_config', 'migrated/claude-code');
+      addFile(join(absRoot, 'CLAUDE.md'), 'rules', 'migrated/claude-code');
+      addWalk(join(absRoot, '.claude', 'skills'), 'skills', 'migrated/claude-code/skills');
+      addWalk(join(absRoot, '.claude', 'agents'), 'agents', 'migrated/claude-code/agents');
+    } else if (src.source === 'codex') {
+      addFile(join(absRoot, '.codex', 'config.toml'), 'mcp_config', 'migrated/codex');
+      addFile(join(absRoot, 'AGENTS.md'), 'rules', 'migrated/codex');
+      addWalk(join(absRoot, '.codex', 'skills'), 'skills', 'migrated/codex/skills');
+      addWalk(join(absRoot, '.codex', 'agents'), 'agents', 'migrated/codex/agents');
+    } else if (src.source === 'opencode') {
+      addFile(join(absRoot, 'opencode.json'), 'mcp_config', 'migrated/opencode');
+      addFile(join(absRoot, '.config', 'opencode', 'opencode.json'), 'mcp_config', 'migrated/opencode');
+      addWalk(join(absRoot, '.opencode', 'skills'), 'skills', 'migrated/opencode/skills');
+    } else if (src.source === 'hermes') {
+      addFile(join(absRoot, '.hermes', 'config.yaml'), 'mcp_config', 'migrated/hermes');
+      addWalk(join(absRoot, '.hermes', 'skills'), 'skills', 'migrated/hermes/skills');
+      addWalk(join(absRoot, '.hermes', 'memories'), 'session', 'migrated/hermes/memories');
     }
 
     for (const c of candidates) {
@@ -134,12 +175,13 @@ export function scanMigrateSources(input: {
       const content = readFileSync(c.filePath, 'utf8');
       const { findings } = scanAndStripSecrets(content, id, c.filePath);
       secretFindings.push(...findings);
+      const relPart = c.baseDir ? relative(c.baseDir, c.filePath) : basename(c.filePath);
       items.push({
         id,
         source: src.source,
         category: c.category,
         sourcePath: c.filePath,
-        targetRelPath: join(c.targetSubdir, basename(c.filePath)).replace(/\\/g, '/'),
+        targetRelPath: join(c.targetSubdir, relPart).replace(/\\/g, '/'),
         bytes: st.size,
         secretsDetected: findings.length,
       });
@@ -151,7 +193,7 @@ export function scanMigrateSources(input: {
     secretFindings,
     keyseamGuidance:
       secretFindings.length > 0
-        ? `Detected ${secretFindings.length} plaintext credential(s). They will be stripped and replaced with \${KEYSEAM_REF:...} placeholders for dsh-keyseam.`
+        ? `Detected ${secretFindings.length} plaintext credential(s). They will be stripped and replaced with \${KEYSEAM_REF:...} placeholders for dsh-keyseam (or bridged to DSH \${credential:REF}).`
         : 'No plaintext API keys detected in scanned sources.',
   };
 }
@@ -285,3 +327,10 @@ export function rollbackMigrationSnapshot(snapshotManifestPath: string): {
 
   return { snapshotId: manifest.snapshotId, restoredCount, removedNewCount };
 }
+
+export * from './lsp-probe.js';
+export * from './secret-hydrate.js';
+export * from './patch-gen.js';
+export * from './doctor.js';
+export * from './session-resume.js';
+export * from './connector-presets.js';

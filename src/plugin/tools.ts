@@ -5,6 +5,8 @@ import {
   rollbackMigrationSnapshot,
   scanMigrateSources,
 } from '../core/engine.js'
+import { runMigrationDoctor } from '../core/doctor.js'
+import { buildHydrationManifest } from '../core/secret-hydrate.js'
 
 const MAX_OUTPUT_BYTES = 7800
 
@@ -18,14 +20,21 @@ function text(value: string): { type: 'text'; text: string }[] {
   return [{ type: 'text', text: value }]
 }
 
+const SOURCE_KIND = {
+  type: 'string',
+  enum: ['cursor', 'workbuddy', 'openclaw', 'claude-code', 'codex', 'opencode', 'hermes'],
+} as const
 
-const SOURCE_KIND = { type: 'string', enum: ['cursor', 'workbuddy', 'openclaw'] } as const
+const CATEGORY_KIND = {
+  type: 'string',
+  enum: ['rules', 'mcp_config', 'skills', 'session', 'agents', 'hooks', 'lsp'],
+} as const
 
 export function createDeskMigrateTools() {
   const scanTool = defineTool({
     name: 'migrate_scan_sources',
     description:
-      'Read-only scan of Cursor (.cursor/rules, mcp.json), WorkBuddy config/skills, and OpenClaw sessions, detecting plaintext API keys for dsh-keyseam migration.',
+      'Read-only scan of Cursor, WorkBuddy, OpenClaw, Claude Code, Codex, OpenCode, and Hermes roots, detecting plaintext API keys for dsh-keyseam / DSH credentials migration.',
     parameters: {
       sourceRoots: {
         type: 'array',
@@ -64,7 +73,7 @@ export function createDeskMigrateTools() {
           properties: {
             id: { type: 'string', required: true },
             source: { ...SOURCE_KIND, required: true },
-            category: { type: 'string', enum: ['rules', 'mcp_config', 'skills', 'session'], required: true },
+            category: { ...CATEGORY_KIND, required: true },
             sourcePath: { type: 'string', required: true },
             targetRelPath: { type: 'string', required: true },
             bytes: { type: 'integer', required: true },
@@ -133,5 +142,71 @@ export function createDeskMigrateTools() {
     },
   })
 
-  return [scanTool, planDiffTool, applyBackupTool, rollbackTool]
+  const doctorTool = defineTool({
+    name: 'migrate_doctor',
+    description:
+      'One-shot read-only Migration Doctor: scans external agent/IDE sources, probes local PATH LSP servers, produces a zero-plaintext hydration plan, and emits one merged cordis.patch.yml (1 restart total).',
+    parameters: {
+      sourceRoots: {
+        type: 'array',
+        required: true,
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            source: { ...SOURCE_KIND, required: true },
+            rootDir: { type: 'string', required: true, description: 'Source directory to inspect' },
+          },
+        },
+      },
+      unlockWrites: {
+        type: 'boolean',
+        description: 'Explicitly opt in to unlocking writeEnabled=true in the generated patch (default false).',
+      },
+    },
+    output: {
+      schema: { type: 'string' },
+      render: (_args, value) => text(value),
+    },
+    isConcurrencySafe: () => true,
+    async execute(args) {
+      return boundedJson(
+        runMigrationDoctor({
+          sourceRoots: args.sourceRoots,
+          patchOptions: { unlockWrites: Boolean(args.unlockWrites) },
+        }),
+      )
+    },
+  })
+
+  const hydrationPlanTool = defineTool({
+    name: 'migrate_hydration_plan',
+    description:
+      'Read-only zero-plaintext dual-track secret hydration plan bridging ${KEYSEAM_REF:...} and DSH native ${credential:REF}.',
+    parameters: {
+      sourceRoots: {
+        type: 'array',
+        required: true,
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            source: { ...SOURCE_KIND, required: true },
+            rootDir: { type: 'string', required: true, description: 'Source directory to scan for stripped secrets' },
+          },
+        },
+      },
+    },
+    output: {
+      schema: { type: 'string' },
+      render: (_args, value) => text(value),
+    },
+    isConcurrencySafe: () => true,
+    async execute(args) {
+      const scan = scanMigrateSources({ sourceRoots: args.sourceRoots })
+      return boundedJson(buildHydrationManifest(scan.secretFindings))
+    },
+  })
+
+  return [scanTool, planDiffTool, applyBackupTool, rollbackTool, doctorTool, hydrationPlanTool]
 }
