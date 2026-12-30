@@ -97,7 +97,7 @@ export function generateCordisPatch(input: {
   );
   if (hasAgentsOrHooks) {
     notes.push(
-      'Detected external agents/hooks files; compile declarative permissions via dsh-permission-rules and mount dsh-agent-bridge for Subagent/Hooks bridging.',
+      'Detected external agents/hooks files; compile declarative permissions via dsh-permission-rules and mount dsh-agent-graft for Subagent/Hooks bridging.',
     );
   }
 

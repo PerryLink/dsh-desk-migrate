@@ -27,7 +27,7 @@ export const CONNECTOR_BUNDLES: readonly ConnectorBundlePreset[] = [
       'dsh-keyseam',
       'dsh-desk-migrate',
       'dsh-skill-graft',
-      'dsh-agent-bridge',
+      'dsh-agent-graft',
       'dsh-acp-a2a',
       'dsh-mcp-iframe',
       'dsh-ops-pilot',
