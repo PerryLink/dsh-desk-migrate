@@ -44,6 +44,7 @@ export function createDeskMigrateTools() {
       schema: { type: 'string' },
       render: (_args, value) => text(value),
     },
+    isConcurrencySafe: () => true,
     async execute(args) {
       return boundedJson(scanMigrateSources(args))
     },
@@ -78,6 +79,7 @@ export function createDeskMigrateTools() {
       schema: { type: 'string' },
       render: (_args, value) => text(value),
     },
+    isConcurrencySafe: () => true,
     async execute(args) {
       return boundedJson(planMigrationDiff(args))
     },

@@ -9,7 +9,7 @@
 **面向 DeepSeek Harness 的存量桌面 Agent 五步安全迁移插件：覆盖 Cursor（`.cursor/rules`、`mcp.json`）、WorkBuddy 本地配置/技能与 OpenClaw 会话，内置明文 API Key 自动剥离（引导转入 `dsh-keyseam`）、冲突评估、时间戳快照备份与一键完整回滚。**
 
 <!-- automd:compat -->
-DSH `>=0.4.0-rc.1 <0.5.0-0` · Node `>=24.9.0 <25 || >=26.13.1` · Apache-2.0 · Zero native deps
+DSH `>=0.4.0-rc.1 <0.5.0-0`（兼容 `0.4.1-alpha.1` PTC 默认模式） · Node `^24.22.3 || >=26.13.1` · Apache-2.0 · Zero native deps
 <!-- /automd:compat -->
 
 > **双轴隐私边界**：轴1 执行隔离：`Plugin Local-Only`（全部扫描、密钥脱敏剥离、快照备份与回滚均在本机完成，零外联）；轴2 端到端数据边界：`Egress: Unknown (Host-Managed)`（扫描结果中所有检测到的 API Key 均强制掩码为 `sk-xxx****xxx`，严禁将完整明文密钥返回至宿主 LLM 上下文）。
@@ -81,8 +81,8 @@ dsh --profile <name> --dump-config | Select-String 'perrylink-desk-migrate'
 
 ## 兼容性
 
-- **DeepSeek Harness**：`>=0.4.0-rc.1 <0.5.0-0`
-- **Node.js**：`>=24.9.0 <25 || >=26.13.1`
+- **DeepSeek Harness**：`>=0.4.0-rc.1 <0.5.0-0`（兼容 `0.4.1-alpha.1` PTC 默认模式）
+- **Node.js**：`^24.22.3 || >=26.13.1`
 - **Peer Dependencies**：`@deepseek-ai/dsh-tools >=0.4.0-rc.1 <0.5.0-0`、`@deepseek-ai/cordis >=4.0.5 <5.0.0`
 
 ## FAQ
