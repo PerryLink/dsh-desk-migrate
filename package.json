@@ -1,6 +1,6 @@
 {
   "name": "dsh-desk-migrate",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "5-step guarded migrator from Cursor, WorkBuddy, and OpenClaw to DSH with plaintext secret stripping and full rollback",
   "license": "Apache-2.0",
   "author": "PerryLink",
