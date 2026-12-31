@@ -59,7 +59,7 @@ const SECRET_PATTERNS: Array<{ name: string; regex: RegExp }> = [
   { name: 'url_userinfo', regex: /([a-z][a-z0-9+.-]*:\/\/)([^/\s:@]+):([^/\s@]+)@/gi },
   {
     name: 'env_secret_kv',
-    regex: /\b((?:(?:DEEPSEEK|OPENAI|ANTHROPIC|GITHUB|SLACK|API|AUTH|ACCESS|SECRET|PRIVATE|DB|DATABASE)[A-Z0-9_]*)?(?:API_KEY|KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD))['"]?\s*[:=]\s*(['"]?)([^\s'",;}\]]{6,})\2/gi,
+    regex: /\b((?:(?:DEEPSEEK|OPENAI|ANTHROPIC|GITHUB|SLACK|BASIC|API|AUTH|ACCESS|SECRET|PRIVATE|DB|DATABASE)[A-Z0-9_]*)?(?:API_KEY|KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD|BASIC_AUTH|BASIC|DEEPSEEK))['"]?\s*[:=]\s*(['"]?)([^\s'",;}\]]{6,})\2/gi,
   },
 ];
 
@@ -83,6 +83,12 @@ function atomicWrite(filePath: string, content: string): void {
   }
 }
 
+let lastTargetDshDir: string | undefined;
+
+export function getLastTargetDshDir(): string | undefined {
+  return lastTargetDshDir;
+}
+
 export function scanAndStripSecrets(
   rawText: string,
   itemId: string,
@@ -94,7 +100,29 @@ export function scanAndStripSecrets(
 
   for (const pat of SECRET_PATTERNS) {
     pat.regex.lastIndex = 0;
+    if (pat.name === 'env_secret_kv') {
+      sanitized = sanitized.replace(pat.regex, (match, _key: string, _quote: string, value: string) => {
+        if (match.includes('${KEYSEAM_REF:') || value.includes('${KEYSEAM_REF:')) {
+          return match;
+        }
+        seq += 1;
+        const keyRef = `keyseam://migrated/${itemId}/${pat.name}_${seq}`;
+        findings.push({
+          itemId,
+          sourcePath,
+          patternName: pat.name,
+          redactedPreview: `${value.slice(0, 6)}****${value.slice(-3)}`,
+          recommendedKeyseamRef: keyRef,
+        });
+        const valIdx = match.lastIndexOf(value);
+        return `${match.slice(0, valIdx)}\${KEYSEAM_REF:${keyRef}}${match.slice(valIdx + value.length)}`;
+      });
+      continue;
+    }
     sanitized = sanitized.replace(pat.regex, (match) => {
+      if (match.includes('${KEYSEAM_REF:')) {
+        return match;
+      }
       seq += 1;
       const keyRef = `keyseam://migrated/${itemId}/${pat.name}_${seq}`;
       findings.push({
@@ -238,6 +266,7 @@ export function planMigrationDiff(input: {
   totalSecretsToStrip: number;
 } {
   const targetRoot = resolve(input.targetDshDir);
+  lastTargetDshDir = targetRoot;
   const selected = input.selectedItemIds ? new Set(input.selectedItemIds) : null;
   const plan: MigrationPlanEntry[] = [];
   let conflictCount = 0;
@@ -445,6 +474,7 @@ export function applyMigrationWithBackup(input: {
   backupRootDir: string;
 }): BackupSnapshotManifest {
   const targetRoot = resolve(input.targetDshDir);
+  lastTargetDshDir = targetRoot;
   const ts = new Date().toISOString().replace(/[:.]/g, '-');
   let snapshotId = `snap_${ts}`;
   let backupDir = resolve(input.backupRootDir, snapshotId);

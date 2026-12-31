@@ -1,4 +1,5 @@
 import {
+  getLastTargetDshDir,
   scanMigrateSources,
   type DiscoveredItem,
   type MigrateSourceKind,
@@ -49,8 +50,10 @@ export function runMigrationDoctor(input: DoctorInput): DoctorReport {
   const lspServers = probeLocalLspServers(input.envPath, input.platform);
   const hydrationManifest = buildHydrationManifest(scan.secretFindings);
   const patchOptions = input.patchOptions ?? {};
-  const targetDshDir = input.targetDshDir ?? patchOptions.targetDshDir;
-  const existingPatchPath = input.existingPatchPath ?? patchOptions.existingPatchPath;
+  const explicitPatchPath = input.existingPatchPath ?? patchOptions.existingPatchPath;
+  const explicitTargetDir = input.targetDshDir ?? patchOptions.targetDshDir;
+  const targetDshDir = explicitTargetDir ?? (explicitPatchPath ? undefined : getLastTargetDshDir());
+  const existingPatchPath = explicitPatchPath;
   const existingPatch = loadExistingPatch({ targetDshDir, existingPatchPath });
   const cordisPatch = generateCordisPatch({
     items: scan.items,
