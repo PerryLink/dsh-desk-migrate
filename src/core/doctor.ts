@@ -6,6 +6,7 @@ import {
 } from './engine.js';
 import { probeLocalLspServers, type LspProbeResult } from './lsp-probe.js';
 import { generateCordisPatch, type CordisPatchPlan, type PatchGenOptions } from './patch-gen.js';
+import { loadExistingPatch } from './patch-format.js';
 import { buildHydrationManifest, type HydrationManifest } from './secret-hydrate.js';
 
 export interface DoctorInput {
@@ -13,6 +14,10 @@ export interface DoctorInput {
   envPath?: string;
   platform?: NodeJS.Platform;
   patchOptions?: PatchGenOptions;
+  /** Target DSH data directory; an existing `<targetDshDir>/cordis.patch.yml` is merged read-only. */
+  targetDshDir?: string;
+  /** Explicit path to an existing `cordis.patch.yml` to merge read-only (overrides targetDshDir). */
+  existingPatchPath?: string;
 }
 
 export interface DoctorReport {
@@ -36,16 +41,23 @@ export interface DoctorReport {
  * One-shot read-only Migration Doctor: scans external agent/IDE sources,
  * probes local PATH LSP servers, generates a zero-plaintext dual-track hydration plan,
  * and outputs a single merged `cordis.patch.yml` (reducing 6-9 restarts to 1).
+ * When `targetDshDir`/`existingPatchPath` names an existing target patch, its rows are
+ * preserved read-only and generated rows are merged into the same top-level array.
  */
 export function runMigrationDoctor(input: DoctorInput): DoctorReport {
   const scan = scanMigrateSources({ sourceRoots: input.sourceRoots });
   const lspServers = probeLocalLspServers(input.envPath, input.platform);
   const hydrationManifest = buildHydrationManifest(scan.secretFindings);
+  const patchOptions = input.patchOptions ?? {};
+  const targetDshDir = input.targetDshDir ?? patchOptions.targetDshDir;
+  const existingPatchPath = input.existingPatchPath ?? patchOptions.existingPatchPath;
+  const existingPatch = loadExistingPatch({ targetDshDir, existingPatchPath });
   const cordisPatch = generateCordisPatch({
     items: scan.items,
     lspServers,
     secretCount: scan.secretFindings.length,
-    options: input.patchOptions,
+    options: patchOptions,
+    existingPatch,
   });
 
   const byCategory: Record<string, number> = {};

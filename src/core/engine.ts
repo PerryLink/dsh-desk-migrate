@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import {
   copyFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -10,7 +11,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { basename, dirname, join, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
 export type MigrateSourceKind =
   | 'cursor'
@@ -49,18 +50,37 @@ export interface SecretFinding {
 }
 
 const SECRET_PATTERNS: Array<{ name: string; regex: RegExp }> = [
-  { name: 'openai_or_deepseek_sk', regex: /\bsk-[A-Za-z0-9_-]{16,}\b/g },
-  { name: 'github_pat', regex: /\bgh[pousr]_[A-Za-z0-9]{20,}\b/g },
+  { name: 'openai_or_deepseek_sk', regex: /\bsk-[A-Za-z0-9_-]{12,}\b/g },
+  { name: 'github_pat', regex: /\bgh[pousr]_[A-Za-z0-9_]{12,}\b/g },
   { name: 'aws_access_key', regex: /\bAKIA[0-9A-Z]{16}\b/g },
-  { name: 'bearer_token', regex: /\bBearer\s+[A-Za-z0-9._-]{20,}\b/g },
+  { name: 'slack_token', regex: /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/g },
+  { name: 'bearer_token', regex: /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi },
+  { name: 'basic_auth', regex: /\bBasic\s+[A-Za-z0-9+/=]{8,}/gi },
+  { name: 'url_userinfo', regex: /([a-z][a-z0-9+.-]*:\/\/)([^/\s:@]+):([^/\s@]+)@/gi },
+  {
+    name: 'env_secret_kv',
+    regex: /\b((?:(?:DEEPSEEK|OPENAI|ANTHROPIC|GITHUB|SLACK|API|AUTH|ACCESS|SECRET|PRIVATE|DB|DATABASE)[A-Z0-9_]*)?(?:API_KEY|KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD))\s*[:=]\s*(['"]?)([^\s'",;]{6,})\2/gi,
+  },
 ];
+
+let tmpWriteSeq = 0;
 
 function atomicWrite(filePath: string, content: string): void {
   const abs = resolve(filePath);
   mkdirSync(dirname(abs), { recursive: true, mode: 0o700 });
-  const tmp = `${abs}.${process.pid}.${Date.now()}.tmp`;
-  writeFileSync(tmp, content, { encoding: 'utf8', mode: 0o600 });
-  renameSync(tmp, abs);
+  tmpWriteSeq += 1;
+  const tmp = `${abs}.${process.pid}.${Date.now()}.${tmpWriteSeq}.tmp`;
+  try {
+    writeFileSync(tmp, content, { encoding: 'utf8', mode: 0o600 });
+    renameSync(tmp, abs);
+  } catch (error) {
+    try {
+      rmSync(tmp, { force: true });
+    } catch {
+      // Best-effort cleanup; the original failure is rethrown.
+    }
+    throw error;
+  }
 }
 
 export function scanAndStripSecrets(
@@ -241,20 +261,183 @@ export function planMigrationDiff(input: {
   return { plan, conflictCount, totalSecretsToStrip };
 }
 
+export type SnapshotStatus = 'pending' | 'applied' | 'rolled_back' | 'rollback_failed';
+export type TargetKind = 'file' | 'directory' | 'missing' | 'other';
+export type BackupState = 'not_needed' | 'copied' | 'skipped' | 'failed';
+
+export interface AppliedFileRecord {
+  itemId: string;
+  targetPath: string;
+  existedBefore: boolean;
+  backupCopyPath: string | null;
+  secretsStripped: number;
+  /** What existed at the target path before this transaction started. */
+  targetKind?: TargetKind;
+  backupState?: BackupState;
+  /** True only after this transaction atomically wrote the sanitized target file. */
+  written?: boolean;
+  rollbackState?: 'restored' | 'removed' | 'skipped' | 'failed';
+  rollbackError?: string;
+}
+
 export interface BackupSnapshotManifest {
   snapshotId: string;
   createdAt: string;
+  updatedAt?: string;
   targetDshDir: string;
   backupDir: string;
-  appliedFiles: Array<{
-    itemId: string;
-    targetPath: string;
-    existedBefore: boolean;
-    backupCopyPath: string | null;
-    secretsStripped: number;
-  }>;
+  status?: SnapshotStatus;
+  appliedFiles: AppliedFileRecord[];
+  failurePhase?: 'backup' | 'write' | 'manifest';
+  error?: string;
+  rolledBackAt?: string;
+  rollbackErrors?: string[];
 }
 
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function manifestFilePath(backupDir: string): string {
+  return join(backupDir, 'snapshot-manifest.json');
+}
+
+function persistManifest(manifest: BackupSnapshotManifest): void {
+  manifest.updatedAt = new Date().toISOString();
+  atomicWrite(manifestFilePath(manifest.backupDir), `${JSON.stringify(manifest, null, 2)}\n`);
+}
+
+function detectTargetKind(absTarget: string): TargetKind {
+  if (!existsSync(absTarget)) return 'missing';
+  try {
+    const stats = statSync(absTarget);
+    if (stats.isFile()) return 'file';
+    if (stats.isDirectory()) return 'directory';
+    return 'other';
+  } catch {
+    return 'other';
+  }
+}
+
+function backupPathFor(backupDir: string, targetRoot: string, absTarget: string): string {
+  const rel = relative(targetRoot, absTarget);
+  if (!rel || rel.startsWith('..') || isAbsolute(rel)) {
+    const digest = createHash('sha256').update(absTarget).digest('hex').slice(0, 16);
+    return join(backupDir, 'before', '_external', `${digest}-${basename(absTarget)}`);
+  }
+  return join(backupDir, 'before', rel);
+}
+
+function isRegularFile(filePath: string): boolean {
+  try {
+    return statSync(filePath).isFile();
+  } catch {
+    return false;
+  }
+}
+
+interface RollbackOutcome {
+  restoredCount: number;
+  removedNewCount: number;
+  skippedCount: number;
+  errors: string[];
+}
+
+/**
+ * Roll back manifest entries in reverse order. Entries whose backup never completed and
+ * whose target was never written are skipped safely (for example a target that was an
+ * existing directory, which must never be deleted or overwritten by rollback).
+ */
+function rollbackManifestEntries(manifest: BackupSnapshotManifest): RollbackOutcome {
+  const outcome: RollbackOutcome = { restoredCount: 0, removedNewCount: 0, skippedCount: 0, errors: [] };
+  const records = [...manifest.appliedFiles].reverse();
+  for (const record of records) {
+    const absTarget = resolve(record.targetPath);
+    // Old manifests have no `written` flag; treat their entries as applied for compatibility.
+    const wasWritten = record.written !== false;
+    try {
+      if (record.existedBefore) {
+        const backupPath = record.backupCopyPath ? resolve(record.backupCopyPath) : null;
+        if (backupPath && isRegularFile(backupPath)) {
+          if (existsSync(absTarget)) {
+            let targetIsDirectory = false;
+            try {
+              targetIsDirectory = lstatSync(absTarget).isDirectory();
+            } catch {
+              targetIsDirectory = false;
+            }
+            if (targetIsDirectory) {
+              if (wasWritten) {
+                const message = `refusing to replace directory with backup at ${absTarget}`;
+                outcome.errors.push(message);
+                record.rollbackState = 'failed';
+                record.rollbackError = message;
+              } else {
+                outcome.skippedCount += 1;
+                record.rollbackState = 'skipped';
+              }
+              continue;
+            }
+          }
+          mkdirSync(dirname(absTarget), { recursive: true });
+          copyFileSync(backupPath, absTarget);
+          outcome.restoredCount += 1;
+          record.rollbackState = 'restored';
+          delete record.rollbackError;
+        } else if (wasWritten) {
+          const message = `backup copy missing for applied file ${absTarget}${backupPath ? ` (${backupPath})` : ''}`;
+          outcome.errors.push(message);
+          record.rollbackState = 'failed';
+          record.rollbackError = message;
+        } else {
+          // Backup never completed and the target was never written: leave it untouched.
+          outcome.skippedCount += 1;
+          record.rollbackState = 'skipped';
+        }
+        continue;
+      }
+      // The target did not exist before migration: remove only what migration created.
+      if (!existsSync(absTarget)) {
+        outcome.skippedCount += 1;
+        continue;
+      }
+      let targetIsDirectory = false;
+      try {
+        targetIsDirectory = lstatSync(absTarget).isDirectory();
+      } catch {
+        targetIsDirectory = false;
+      }
+      if (targetIsDirectory) {
+        const message = `refusing to delete directory at migrated file target ${absTarget}`;
+        if (wasWritten) {
+          outcome.errors.push(message);
+          record.rollbackState = 'failed';
+          record.rollbackError = message;
+        } else {
+          outcome.skippedCount += 1;
+          record.rollbackState = 'skipped';
+        }
+        continue;
+      }
+      rmSync(absTarget, { force: true });
+      outcome.removedNewCount += 1;
+      record.rollbackState = 'removed';
+      delete record.rollbackError;
+    } catch (error) {
+      const message = `rollback failed for ${absTarget}: ${errorMessage(error)}`;
+      outcome.errors.push(message);
+      record.rollbackState = 'failed';
+      record.rollbackError = message;
+    }
+  }
+  return outcome;
+}
+
+/**
+ * Apply a migration plan transactionally: back up existing targets, persist a pending
+ * `snapshot-manifest.json` before modifying the target tree, write sanitized files, and on
+ * any failure roll back every applied file in reverse order while keeping the manifest.
+ */
 export function applyMigrationWithBackup(input: {
   plan: MigrationPlanEntry[];
   targetDshDir: string;
@@ -262,46 +445,116 @@ export function applyMigrationWithBackup(input: {
 }): BackupSnapshotManifest {
   const targetRoot = resolve(input.targetDshDir);
   const ts = new Date().toISOString().replace(/[:.]/g, '-');
-  const snapshotId = `snap_${ts}`;
-  const backupDir = resolve(input.backupRootDir, snapshotId);
+  let snapshotId = `snap_${ts}`;
+  let backupDir = resolve(input.backupRootDir, snapshotId);
+  let collision = 1;
+  while (existsSync(backupDir)) {
+    collision += 1;
+    snapshotId = `snap_${ts}_${collision}`;
+    backupDir = resolve(input.backupRootDir, snapshotId);
+  }
   mkdirSync(backupDir, { recursive: true });
 
-  const appliedFiles: BackupSnapshotManifest['appliedFiles'] = [];
-
-  for (const entry of input.plan) {
+  const appliedFiles: AppliedFileRecord[] = input.plan.map((entry) => {
     const absTarget = resolve(entry.targetPath);
-    const existedBefore = existsSync(absTarget);
-    let backupCopyPath: string | null = null;
-
-    if (existedBefore) {
-      const rel = relative(targetRoot, absTarget);
-      backupCopyPath = join(backupDir, 'before', rel);
-      mkdirSync(dirname(backupCopyPath), { recursive: true });
-      copyFileSync(absTarget, backupCopyPath);
-    }
-
-    const raw = readFileSync(resolve(entry.sourcePath), 'utf8');
-    const { sanitized, findings } = scanAndStripSecrets(raw, entry.itemId, entry.sourcePath);
-    atomicWrite(absTarget, sanitized);
-
-    appliedFiles.push({
+    const targetKind = detectTargetKind(absTarget);
+    const existedBefore = targetKind !== 'missing';
+    return {
       itemId: entry.itemId,
       targetPath: absTarget,
       existedBefore,
-      backupCopyPath,
-      secretsStripped: findings.length,
-    });
-  }
+      backupCopyPath: targetKind === 'file' ? backupPathFor(backupDir, targetRoot, absTarget) : null,
+      secretsStripped: 0,
+      targetKind,
+      backupState: targetKind === 'file' ? 'skipped' : 'not_needed',
+      written: false,
+    };
+  });
 
   const manifest: BackupSnapshotManifest = {
     snapshotId,
     createdAt: new Date().toISOString(),
     targetDshDir: targetRoot,
     backupDir,
+    status: 'pending',
     appliedFiles,
   };
-  atomicWrite(join(backupDir, 'snapshot-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
-  return manifest;
+  const manifestPath = manifestFilePath(backupDir);
+  let phase: 'backup' | 'write' | 'manifest' = 'manifest';
+
+  try {
+    // Persist the pending manifest before backup copies or target writes so a failure in
+    // either phase always leaves a rollback manifest behind.
+    persistManifest(manifest);
+
+    phase = 'backup';
+    for (let index = 0; index < input.plan.length; index += 1) {
+      const record = appliedFiles[index]!;
+      const absTarget = record.targetPath;
+      if (record.targetKind === 'directory') {
+        throw new Error(`Cannot migrate onto existing directory target: ${absTarget}`);
+      }
+      if (record.targetKind === 'other') {
+        throw new Error(`Cannot migrate onto non-file target: ${absTarget}`);
+      }
+      if (record.targetKind !== 'file' || !record.backupCopyPath) {
+        record.backupState = 'not_needed';
+        continue;
+      }
+      mkdirSync(dirname(record.backupCopyPath), { recursive: true });
+      try {
+        copyFileSync(absTarget, record.backupCopyPath);
+        record.backupState = 'copied';
+      } catch (error) {
+        record.backupState = 'failed';
+        try {
+          rmSync(record.backupCopyPath, { force: true });
+        } catch {
+          // Best-effort cleanup of a partial backup copy; keep the original failure.
+        }
+        throw error;
+      }
+    }
+
+    phase = 'write';
+    for (let index = 0; index < input.plan.length; index += 1) {
+      const entry = input.plan[index]!;
+      const record = appliedFiles[index]!;
+      const raw = readFileSync(resolve(entry.sourcePath), 'utf8');
+      const { sanitized, findings } = scanAndStripSecrets(raw, entry.itemId, entry.sourcePath);
+      atomicWrite(record.targetPath, sanitized);
+      record.written = true;
+      record.secretsStripped = findings.length;
+      phase = 'manifest';
+      persistManifest(manifest);
+      phase = 'write';
+    }
+
+    phase = 'manifest';
+    manifest.status = 'applied';
+    persistManifest(manifest);
+    return manifest;
+  } catch (error) {
+    const rollback = rollbackManifestEntries(manifest);
+    manifest.rolledBackAt = new Date().toISOString();
+    manifest.failurePhase = phase;
+    manifest.error = errorMessage(error);
+    manifest.status = rollback.errors.length === 0 ? 'rolled_back' : 'rollback_failed';
+    if (rollback.errors.length > 0) manifest.rollbackErrors = [...rollback.errors];
+    let manifestPersistError: string | null = null;
+    try {
+      persistManifest(manifest);
+    } catch (persistError) {
+      manifestPersistError = errorMessage(persistError);
+    }
+    const rollbackSummary = rollback.errors.length === 0
+      ? `transaction rolled back cleanly (restored ${rollback.restoredCount} file(s), removed ${rollback.removedNewCount} new file(s))`
+      : `rollback completed with ${rollback.errors.length} error(s): ${rollback.errors.join('; ')}`;
+    const persistSuffix = manifestPersistError
+      ? `; failed to persist rollback manifest ${manifestPath}: ${manifestPersistError}`
+      : '';
+    throw new Error(`${manifest.error}; ${rollbackSummary}${persistSuffix}`, { cause: error });
+  }
 }
 
 export function rollbackMigrationSnapshot(snapshotManifestPath: string): {
@@ -310,22 +563,38 @@ export function rollbackMigrationSnapshot(snapshotManifestPath: string): {
   removedNewCount: number;
 } {
   const abs = resolve(snapshotManifestPath);
-  const manifest = JSON.parse(readFileSync(abs, 'utf8')) as BackupSnapshotManifest;
-  let restoredCount = 0;
-  let removedNewCount = 0;
-
-  for (const f of manifest.appliedFiles) {
-    if (f.existedBefore && f.backupCopyPath && existsSync(f.backupCopyPath)) {
-      mkdirSync(dirname(f.targetPath), { recursive: true });
-      copyFileSync(f.backupCopyPath, f.targetPath);
-      restoredCount += 1;
-    } else if (!f.existedBefore && existsSync(f.targetPath)) {
-      rmSync(f.targetPath, { force: true });
-      removedNewCount += 1;
-    }
+  let manifest: BackupSnapshotManifest;
+  try {
+    manifest = JSON.parse(readFileSync(abs, 'utf8')) as BackupSnapshotManifest;
+  } catch (error) {
+    throw new Error(`Failed to read snapshot manifest ${abs}: ${errorMessage(error)}`, { cause: error });
   }
-
-  return { snapshotId: manifest.snapshotId, restoredCount, removedNewCount };
+  if (!manifest || typeof manifest !== 'object' || !Array.isArray(manifest.appliedFiles)) {
+    throw new Error(`Invalid snapshot manifest ${abs}: appliedFiles must be an array`);
+  }
+  const outcome = rollbackManifestEntries(manifest);
+  manifest.rolledBackAt = new Date().toISOString();
+  manifest.status = outcome.errors.length === 0 ? 'rolled_back' : 'rollback_failed';
+  if (outcome.errors.length > 0) manifest.rollbackErrors = [...outcome.errors];
+  else delete manifest.rollbackErrors;
+  let persistError: string | null = null;
+  try {
+    manifest.updatedAt = new Date().toISOString();
+    atomicWrite(abs, `${JSON.stringify(manifest, null, 2)}\n`);
+  } catch (error) {
+    persistError = errorMessage(error);
+  }
+  if (outcome.errors.length > 0) {
+    throw new Error(`Rollback failed for snapshot ${manifest.snapshotId ?? abs}: ${outcome.errors.join('; ')}`);
+  }
+  if (persistError) {
+    throw new Error(`Rollback restored targets but failed to update manifest ${abs}: ${persistError}`);
+  }
+  return {
+    snapshotId: manifest.snapshotId,
+    restoredCount: outcome.restoredCount,
+    removedNewCount: outcome.removedNewCount,
+  };
 }
 
 export * from './lsp-probe.js';

@@ -12,6 +12,7 @@ import {
   runMigrationDoctor,
 } from '../dist/core/engine.js';
 import { createDeskMigrateTools } from '../dist/plugin/tools.js';
+import { insertRowsOf, parseYamlSubset } from './helpers/yaml-subset.mjs';
 
 function withTempDir(fn) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'dsh-desk-migrate-v02-'));
@@ -111,11 +112,15 @@ test('Wave 2.3: runMigrationDoctor produces single-restart cordis.patch.yml and 
     assert.equal(report.summary.restartsRequired, 1);
     assert.equal(report.summary.lspServerCount, 1);
     assert.equal(report.summary.secretsDetected, 1);
-    assert.match(report.cordisPatch.yaml, /dsh-skill-graft:/);
-    assert.match(report.cordisPatch.yaml, /dsh-lsp:/);
-    assert.match(report.cordisPatch.yaml, /rust-analyzer/);
-    assert.match(report.cordisPatch.yaml, /dsh-keyseam:/);
-    assert.match(report.cordisPatch.yaml, /writeEnabled: true/);
+    // DSH 0.4.1 loadOverlayPatches requires a top-level YAML array of patch entries.
+    assert.equal(/^plugins:/m.test(report.cordisPatch.yaml), false);
+    const doctorPatch = parseYamlSubset(report.cordisPatch.yaml);
+    assert.ok(Array.isArray(doctorPatch));
+    const doctorRows = insertRowsOf(doctorPatch);
+    assert.equal(doctorRows.find((row) => row.name === 'dsh-skill-graft')?.config?.autoHydrate, true);
+    assert.equal(doctorRows.find((row) => row.name === 'dsh-lsp')?.config?.servers?.rust?.command, 'rust-analyzer');
+    assert.equal(doctorRows.find((row) => row.name === 'dsh-keyseam')?.config?.enabled, true);
+    assert.equal(doctorRows.find((row) => row.name === 'dsh-git')?.config?.writeEnabled, true);
     assert.equal(report.hydrationManifest.zeroPlaintextGuaranteed, true);
     assert.equal(report.hydrationManifest.entries.length, 1);
     assert.ok(report.hydrationManifest.entries[0].nativeCredentialPlaceholder.startsWith('${credential:'));
