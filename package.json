@@ -25,7 +25,8 @@
     "dist",
     "cordis.patch.yml",
     "README.md",
-    "README-en.md",
+    "README-*.md",
+    "docs/assets/*.svg",
     "LICENSE"
   ],
   "dsh": {
@@ -64,7 +65,8 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test test/*.test.mjs",
-    "check": "pnpm run build && pnpm run test"
+    "check:readmes": "node scripts/check-readme-sync.mjs",
+    "check": "pnpm run build && pnpm run test && pnpm run check:readmes"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": ">=4.0.5 <5.0.0 || ~4.2.0-alpha.4 || ~4.2.2-alpha.3 || ^4.3.0",

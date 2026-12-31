@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 320" width="960" height="320" role="img" aria-label="dsh-desk-migrate five-step safe migration flow">
+  <defs>
+    <marker id="dm-arrow-l" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+    </marker>
+    <marker id="dm-arrow-g-l" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e"/>
+    </marker>
+  </defs>
+  <rect width="960" height="320" rx="14" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1.5"/>
+  <text x="480" y="34" text-anchor="middle" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="16" font-weight="700" fill="#0f172a">dsh-desk-migrate — 5-Step Guarded Desktop Agent Migration</text>
+
+  <!-- Box 1: Source Agents -->
+  <rect x="24" y="64" width="196" height="196" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <rect x="24" y="64" width="196" height="32" rx="10" fill="#e0f2fe"/>
+  <text x="122" y="85" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#0369a1">1. Read-Only Scan</text>
+  <text x="40" y="122" font-family="ui-monospace, monospace" font-size="11.5" fill="#1e293b">• Cursor (.cursor/)</text>
+  <text x="40" y="144" font-family="ui-monospace, monospace" font-size="11.5" fill="#1e293b">• WorkBuddy / Trae</text>
+  <text x="40" y="166" font-family="ui-monospace, monospace" font-size="11.5" fill="#1e293b">• OpenClaw / Hermes</text>
+  <text x="40" y="188" font-family="ui-monospace, monospace" font-size="11.5" fill="#1e293b">• Claude / Codex</text>
+  <text x="40" y="218" font-family="system-ui, sans-serif" font-size="11" fill="#64748b">migrate_scan_sources</text>
+  <text x="40" y="236" font-family="system-ui, sans-serif" font-size="11" fill="#64748b">Source dirs never modified</text>
+
+  <line x1="220" y1="162" x2="254" y2="162" stroke="#475569" stroke-width="2" marker-end="url(#dm-arrow-l)"/>
+
+  <!-- Box 2: Diff & Secret Plan -->
+  <rect x="258" y="64" width="212" height="196" rx="10" fill="#ffffff" stroke="#d97706" stroke-width="1.8"/>
+  <rect x="258" y="64" width="212" height="32" rx="10" fill="#fef3c7"/>
+  <text x="364" y="85" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#b45309">2. Plan &amp; Secret Strip</text>
+  <text x="274" y="122" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#1e293b">• Conflict Diff</text>
+  <text x="284" y="140" font-family="system-ui, sans-serif" font-size="11" fill="#64748b">create vs overwrite_conflict</text>
+  <text x="274" y="166" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#1e293b">• Secret Stripping</text>
+  <text x="284" y="184" font-family="ui-monospace, monospace" font-size="10.5" fill="#64748b">${KEYSEAM_REF:...}</text>
+  <text x="274" y="210" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#1e293b">• LSP Probe Align</text>
+  <text x="284" y="228" font-family="ui-monospace, monospace" font-size="11" fill="#64748b">dsh-lsp-actions</text>
+  <text x="274" y="248" font-family="system-ui, sans-serif" font-size="11" fill="#64748b">migrate_plan_diff</text>
+
+  <line x1="470" y1="162" x2="504" y2="162" stroke="#0f766e" stroke-width="2" marker-end="url(#dm-arrow-g-l)"/>
+
+  <!-- Box 3: Snapshot + Atomic Apply -->
+  <rect x="508" y="64" width="212" height="196" rx="10" fill="#ffffff" stroke="#0d9488" stroke-width="1.8"/>
+  <rect x="508" y="64" width="212" height="32" rx="10" fill="#ccfbf1"/>
+  <text x="614" y="85" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#0f766e">3. Backup &amp; Apply</text>
+  <text x="524" y="122" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#1e293b">• Timestamp Snapshot</text>
+  <text x="534" y="140" font-family="ui-monospace, monospace" font-size="10.5" fill="#64748b">snapshot-manifest.json</text>
+  <text x="524" y="166" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#1e293b">• Atomic Write</text>
+  <text x="534" y="184" font-family="system-ui, sans-serif" font-size="11" fill="#64748b">Selected items + patch</text>
+  <text x="524" y="210" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#1e293b">• Zero Plaintext Keys</text>
+  <text x="534" y="228" font-family="system-ui, sans-serif" font-size="11" fill="#64748b">Masked in LLM output</text>
+  <text x="524" y="248" font-family="system-ui, sans-serif" font-size="11" fill="#64748b">migrate_apply_backup</text>
+
+  <line x1="720" y1="162" x2="754" y2="162" stroke="#475569" stroke-width="2" marker-end="url(#dm-arrow-l)"/>
+
+  <!-- Box 4: Full Rollback -->
+  <rect x="758" y="64" width="178" height="196" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <rect x="758" y="64" width="178" height="32" rx="10" fill="#ede9fe"/>
+  <text x="847" y="85" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#6d28d9">4. Full Rollback</text>
+  <text x="774" y="128" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#1e293b">Restore Overwritten</text>
+  <text x="774" y="146" font-family="system-ui, sans-serif" font-size="11" fill="#64748b">Exact pre-migration state</text>
+  <line x1="774" y1="168" x2="920" y2="168" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="774" y="194" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#1e293b">Clean Created Files</text>
+  <text x="774" y="212" font-family="system-ui, sans-serif" font-size="11" fill="#64748b">Zero leftover artifacts</text>
+  <text x="774" y="242" font-family="ui-monospace, monospace" font-size="11" fill="#6d28d9">migrate_rollback</text>
+
+  <text x="480" y="294" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#64748b">Cordis Row: perrylink-desk-migrate · Plugin Local-Only · Zero Native Deps · Apache-2.0</text>
+</svg>

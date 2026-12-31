@@ -1,87 +1,86 @@
+<div align="center">
+
 # dsh-desk-migrate
 
-[简体中文](README.md) | English
+**5-Step Guarded Desktop Agent Migrator for DeepSeek Harness**
 
-> 5-step guarded migrator from Cursor, WorkBuddy, and OpenClaw to DeepSeek Harness with plaintext secret stripping, atomic backups, and full rollback (`perrylink-desk-migrate`).
+`DSH >=0.4.0-rc.1 <0.5.0-0` · `Node ^24.22.3 || >=26.13.1` · `Zero Native Deps` · `Apache-2.0`
+
+[简体中文](README.md) · **English** · [繁體中文](README-zh-TW.md) · [日本語](README-ja.md) · [한국어](README-ko.md) · [हिन्दी](README-hi.md) · [Español](README-es.md) · [Português](README-pt.md) · [Français](README-fr.md) · [Deutsch](README-de.md) · [Русский](README-ru.md)
+
+</div>
 
 <!-- automd:compat -->
-- **DSH Compatibility**: `>=0.4.0-rc.1 <0.5.0-0`
-- **Node.js**: `>=24.9.0 <25 || >=26.13.1`
-- **Data Flow**: 100% local config migration; strips plaintext API keys and requires confirmation before writing
-- **License**: Apache-2.0
+DSH `>=0.4.0-rc.1 <0.5.0-0` (compatible with `0.4.1-alpha.1` PTC default mode) · Node `^24.22.3 || >=26.13.1` · Apache-2.0 · Zero native deps
 <!-- /automd:compat -->
 
-## Overview
+## Why dsh-desk-migrate
 
-`dsh-desk-migrate` makes switching from Cursor, WorkBuddy, or OpenClaw to DeepSeek Harness safe, auditable, and reversible. It scans legacy MCP configs, rules, and prompts, strips plaintext secrets into safe placeholders (ready for `dsh-keyseam`), previews an exact migration diff, backs up target files before writing, and supports one-command rollback.
+Manually copying configs from Cursor, WorkBuddy, OpenClaw, Trae, Claude Code, Codex, OpenCode, or Hermes into DeepSeek Harness risks leaking plaintext `sk-...` / `ghp_...` keys into the new workspace or irreversibly overwriting existing DSH rules. `dsh-desk-migrate` (Cordis row ID `perrylink-desk-migrate`) enforces a **local-only 5-step guarded migration loop**: read-only scan → conflict & redaction plan → timestamped snapshot backup → secret-stripped atomic apply → one-command full rollback.
 
-## Quick Start
+- **Unified multi-source discovery**: Detects Cursor (`.cursor/rules/*`, `mcp.json`), WorkBuddy (`skills/*`, `config.json`), OpenClaw (`sessions/*`), Trae (`.trae/*`), and Claude Code / Codex / OpenCode / Hermes assets, aligning local LSP probe recommendations to `dsh-lsp-actions`.
+- **Zero plaintext secret leakage**: Detects `sk-...`, `ghp_/gho_/ghs_`, `AKIA...`, `Bearer`/`Basic`, and URL userinfo credentials (preserving URL scheme and `@` syntax while tightening key matching against `primary_key`/`public_key` false positives), masks all tool outputs as `sk-xxx****xxx`, and rewrites secrets on disk to `${KEYSEAM_REF:keyseam://migrated/...}` for `dsh-keyseam`.
+- **Source directories stay untouched**: Never modifies or deletes original desktop agent directories, allowing side-by-side transition.
 
-Install the plugin in DeepSeek Harness:
+## Architecture & Flow
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dsh-desk-migrate-flow-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/dsh-desk-migrate-flow-light.svg">
+  <img alt="dsh-desk-migrate five-step safe migration architecture" src="docs/assets/dsh-desk-migrate-flow-light.svg">
+</picture>
+
+1. **Read-Only Discovery & Secret Scan (`migrate_scan_sources`)**: Scans local desktop agent directories and reports migratable assets plus masked plaintext secret findings (zero network egress).
+2. **Conflict Diff & Selective Plan (`migrate_plan_diff`)**: Compares against the target DSH workspace, flagging `create` vs `overwrite_conflict` with per-item selection via `selectedItemIds`.
+3. **Timestamped Snapshot & Atomic Apply (`migrate_apply_backup`)**: Backs up overwritten targets into a timestamped snapshot with `snapshot-manifest.json`, strips secrets to `${KEYSEAM_REF:...}`, and writes atomically.
+4. **One-Command Full Rollback (`migrate_rollback`)**: Restores overwritten files to their exact pre-migration state and removes newly created files using `snapshot-manifest.json`.
+
+## Quickstart
+
+### 1. Install the Plugin
 
 ```bash
-dsh plugin add dsh-desk-migrate
+dsh plugin --profile <name> add dsh-desk-migrate
 ```
 
-Or configure it in `cordis.patch.yml`:
+### 2. Verify Installation
 
-```yaml
-plugins:
-  perrylink-desk-migrate:
-    backupDir: ~/.dsh/migrate-backups
-    stripPlaintextSecrets: true
+```powershell
+dsh --profile <name> --dump-config | Select-String 'perrylink-desk-migrate'
 ```
 
-**First prompt to try**:
+### 3. Run a Read-Only Smoke Prompt
 
-> Scan my local Cursor and OpenClaw configs, generate a dry-run migration diff for DeepSeek Harness with all plaintext API keys stripped, and wait for my confirmation before applying with backup.
+Try in your session:
+> Scan Cursor `.cursor/rules` and `mcp.json` in this project in read-only mode, check for plaintext API keys and target conflicts, show me the migration plan first, and only apply with a snapshot backup after I confirm.
 
-## Core Capabilities
+Uninstall: `dsh plugin --profile <name> remove dsh-desk-migrate`.
 
-- **Multi-Client Config Discovery**: Scans Cursor, WorkBuddy, and OpenClaw rule files, MCP server definitions, and workspace settings (`migrate_scan_sources`).
-- **Dry-Run Diff & Secret Redaction**: Generates a complete migration plan while replacing detected API keys/tokens with `${ENV_OR_KEYSEAM}` placeholders (`migrate_plan_diff`).
-- **Backup-First Guarded Apply**: Snapshots every target file before applying confirmed migration changes (`migrate_apply_backup`).
-- **Deterministic Full Rollback**: Restores the exact pre-migration state from the backup manifest if anything goes wrong (`migrate_rollback`).
+## Capabilities & Security Boundaries
 
-## How It Works
+| Tool | Permission Level | Purpose & Security Guarantees |
+| :--- | :--- | :--- |
+| `migrate_scan_sources` | R0 (Read-Only) | Read-only scan of Cursor / WorkBuddy / OpenClaw / Trae / Claude Code / Codex / OpenCode / Hermes with masked secret previews |
+| `migrate_plan_diff` | R0 (Read-Only) | Generates overwrite conflict diff, LSP probe guidance (`dsh-lsp-actions`), and item-level migration plan |
+| `migrate_apply_backup` | R2 (Backup + Write) | Creates timestamped `snapshot-manifest.json`, strips secrets into `${KEYSEAM_REF:...}`, and applies migration atomically |
+| `migrate_rollback` | R2 (Snapshot Restore) | Restores overwritten files and cleans up newly added files from `snapshot-manifest.json` |
 
-1. Discover legacy rules and MCP configs via `migrate_scan_sources`.
-2. Inspect the redacted migration plan via `migrate_plan_diff`.
-3. Confirm and apply with automatic backups via `migrate_apply_backup`, or revert cleanly anytime via `migrate_rollback`.
-
-## Tools
-
-| Tool | Purpose | Side Effects |
-| --- | --- | --- |
-| `migrate_scan_sources` | Scan local Cursor, WorkBuddy, and OpenClaw config locations | Read-only |
-| `migrate_plan_diff` | Generate a dry-run DSH migration diff with plaintext secrets stripped | Read-only |
-| `migrate_apply_backup` | Snapshot target files and apply a confirmed migration plan | Confirm-gated local write + backup |
-| `migrate_rollback` | Restore target files from a recorded backup snapshot ID | Restores local files |
+- **Privacy boundary**: Execution is strictly `Plugin Local-Only` (zero outbound traffic); detected secrets are always masked and never returned in plaintext to the host LLM.
+- **Ecosystem interop**: Works seamlessly with `dsh-keyseam` (vaulting stripped credentials) and `dsh-lsp-actions` (local LSP code intelligence).
 
 ## Configuration
 
-| Option | Type | Default | Description |
-| --- | --- | --- | --- |
-| `backupDir` | `string` | `~/.dsh/migrate-backups` | Directory storing pre-migration backups and rollback manifests |
-| `stripPlaintextSecrets` | `boolean` | `true` | Automatically redact API keys and tokens during migration planning |
+| Key | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `readOnly` | `boolean` | `false` | When `true`, registers only read-only scan/plan tools (`migrate_scan_sources`, `migrate_plan_diff`) and omits write/rollback tools |
 
-## Security & Privacy Boundaries
-
-- **Zero Plaintext Secret Copy**: Never copies raw API keys into `cordis.patch.yml` or DSH configs—replaces them with placeholders and lists which secrets to bind in `dsh-keyseam`.
-- **Reversible by Default**: Every `migrate_apply_backup` run records a checksummed rollback bundle first.
-
-## Compatibility
-
-Tested against DeepSeek Harness `0.4.0-rc.1`, `@deepseek-ai/cordis` `4.2.x`, and Node.js `24.9+`.
-
-## FAQ
-
-**Does it delete my original Cursor or OpenClaw configs?**
-No. Source configs are read-only; only target DSH config files are created or updated after backup.
-
-## Ecosystem
-
-Part of the **PerryLink DSH Plugin Ecosystem**. Pairs with `dsh-keyseam` (re-binding migrated secrets) and `dsh-hitl-form` (migration plan sign-off).
+```yaml
+- insert:
+    - id: perrylink-desk-migrate
+      name: 'dsh-desk-migrate'
+      config:
+        readOnly: false
+```
 
 ## Development & License
 
@@ -90,6 +89,9 @@ pnpm install
 pnpm run check
 ```
 
-Licensed under the **Apache-2.0** License.
+- **Requirements**: Node `^24.22.3 || >=26.13.1`, DSH `>=0.4.0-rc.1 <0.5.0-0`, `pnpm@11.28.5`
+- **License**: [Apache-2.0](LICENSE)
 
 <!-- automd:footer -->
+© PerryLink · Apache-2.0 · `dsh-desk-migrate`
+<!-- /automd:footer -->
