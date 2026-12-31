@@ -5,7 +5,7 @@ export interface LspProbeResult {
   languageId: string;
   binaryName: string;
   resolvedPath: string;
-  recommendedPlugin: 'dsh-lsp';
+  recommendedPlugin: 'dsh-lsp-actions';
   configSnippet: {
     command: string;
     args: string[];
@@ -95,7 +95,7 @@ export function probeLocalLspServers(
           languageId: spec.languageId,
           binaryName: bin.name,
           resolvedPath: resolved,
-          recommendedPlugin: 'dsh-lsp',
+          recommendedPlugin: 'dsh-lsp-actions',
           configSnippet: {
             command: bin.name,
             args: [...bin.args],

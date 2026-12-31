@@ -20,7 +20,8 @@ export type MigrateSourceKind =
   | 'claude-code'
   | 'codex'
   | 'opencode'
-  | 'hermes';
+  | 'hermes'
+  | 'trae';
 
 export type MigrateCategory =
   | 'rules'
@@ -54,12 +55,12 @@ const SECRET_PATTERNS: Array<{ name: string; regex: RegExp }> = [
   { name: 'github_pat', regex: /\bgh[pousr]_[A-Za-z0-9_]{12,}\b/g },
   { name: 'aws_access_key', regex: /\bAKIA[0-9A-Z]{16}\b/g },
   { name: 'slack_token', regex: /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/g },
-  { name: 'bearer_token', regex: /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi },
-  { name: 'basic_auth', regex: /\bBasic\s+[A-Za-z0-9+/=]{8,}/gi },
-  { name: 'url_userinfo', regex: /([a-z][a-z0-9+.-]*:\/\/)([^/\s:@]+):([^/\s@]+)@/gi },
+  { name: 'bearer_token', regex: /\b(Bearer\s+)([A-Za-z0-9._~+/=-]{8,})/gi },
+  { name: 'basic_auth', regex: /\b(Basic\s+)([A-Za-z0-9+/=]{8,})/gi },
+  { name: 'url_userinfo', regex: /([a-z][a-z0-9+.-]*:\/\/)([^/\s:@]+:[^/\s@]+)(@)/gi },
   {
     name: 'env_secret_kv',
-    regex: /\b((?:(?:DEEPSEEK|OPENAI|ANTHROPIC|GITHUB|SLACK|BASIC|API|AUTH|ACCESS|SECRET|PRIVATE|DB|DATABASE)[A-Z0-9_]*)?(?:API_KEY|KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD|BASIC_AUTH|BASIC|DEEPSEEK))['"]?\s*[:=]\s*(['"]?)([^\s'",;}\]]{6,})\2/gi,
+    regex: /\b((?:(?:DEEPSEEK|OPENAI|ANTHROPIC|GITHUB|SLACK|API|AUTH|ACCESS|SECRET|PRIVATE|DB|DATABASE)[A-Z0-9_]*_(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD))|(?:API_KEY|ACCESS_KEY|SECRET_KEY|PRIVATE_KEY|AUTH_TOKEN|ACCESS_TOKEN|REFRESH_TOKEN|CLIENT_SECRET|TOKEN|SECRET|PASSWORD|PASSWD|PWD|BASIC_AUTH))['"]?\s*[:=]\s*(['"]?)([^\s'",;}\]]{6,})\2/gi,
   },
 ];
 
@@ -116,6 +117,42 @@ export function scanAndStripSecrets(
         });
         const valIdx = match.lastIndexOf(value);
         return `${match.slice(0, valIdx)}\${KEYSEAM_REF:${keyRef}}${match.slice(valIdx + value.length)}`;
+      });
+      continue;
+    }
+    if (pat.name === 'bearer_token' || pat.name === 'basic_auth') {
+      sanitized = sanitized.replace(pat.regex, (match, prefix: string, secret: string) => {
+        if (match.includes('${KEYSEAM_REF:') || secret.includes('${KEYSEAM_REF:')) {
+          return match;
+        }
+        seq += 1;
+        const keyRef = `keyseam://migrated/${itemId}/${pat.name}_${seq}`;
+        findings.push({
+          itemId,
+          sourcePath,
+          patternName: pat.name,
+          redactedPreview: `${secret.slice(0, 6)}****${secret.slice(-3)}`,
+          recommendedKeyseamRef: keyRef,
+        });
+        return `${prefix}\${KEYSEAM_REF:${keyRef}}`;
+      });
+      continue;
+    }
+    if (pat.name === 'url_userinfo') {
+      sanitized = sanitized.replace(pat.regex, (match, scheme: string, userinfo: string, atSign: string) => {
+        if (match.includes('${KEYSEAM_REF:') || userinfo.includes('${KEYSEAM_REF:')) {
+          return match;
+        }
+        seq += 1;
+        const keyRef = `keyseam://migrated/${itemId}/${pat.name}_${seq}`;
+        findings.push({
+          itemId,
+          sourcePath,
+          patternName: pat.name,
+          redactedPreview: `${userinfo.slice(0, 6)}****${userinfo.slice(-3)}`,
+          recommendedKeyseamRef: keyRef,
+        });
+        return `${scheme}\${KEYSEAM_REF:${keyRef}}${atSign}`;
       });
       continue;
     }
@@ -215,6 +252,11 @@ export function scanMigrateSources(input: {
       addFile(join(absRoot, '.hermes', 'config.yaml'), 'mcp_config', 'migrated/hermes');
       addWalk(join(absRoot, '.hermes', 'skills'), 'skills', 'migrated/hermes/skills');
       addWalk(join(absRoot, '.hermes', 'memories'), 'session', 'migrated/hermes/memories');
+    } else if (src.source === 'trae') {
+      addWalk(join(absRoot, '.trae', 'rules'), 'rules', 'migrated/trae/rules');
+      addWalk(join(absRoot, '.trae', 'agents'), 'agents', 'migrated/trae/agents');
+      addWalk(join(absRoot, '.trae', 'skills'), 'skills', 'migrated/trae/skills');
+      addFile(join(absRoot, '.trae', 'mcp.json'), 'mcp_config', 'migrated/trae');
     }
     addFile(join(absRoot, '.env'), 'mcp_config', `migrated/${src.source}`);
 

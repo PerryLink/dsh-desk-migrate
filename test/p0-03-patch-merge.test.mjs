@@ -17,14 +17,14 @@ const LSP_TS = {
   languageId: 'typescript',
   binaryName: 'typescript-language-server',
   resolvedPath: 'C:/bin/typescript-language-server.cmd',
-  recommendedPlugin: 'dsh-lsp',
+  recommendedPlugin: 'dsh-lsp-actions',
   configSnippet: { command: 'typescript-language-server', args: ['--stdio'] },
 };
 const LSP_RUST = {
   languageId: 'rust',
   binaryName: 'rust-analyzer',
   resolvedPath: 'C:/bin/rust-analyzer.exe',
-  recommendedPlugin: 'dsh-lsp',
+  recommendedPlugin: 'dsh-lsp-actions',
   configSnippet: { command: 'rust-analyzer', args: [] },
 };
 const ITEM_RULES = {
@@ -137,9 +137,9 @@ test('P0-03 generateCordisPatch emits a top-level DSH array of - insert rows wit
   assert.equal(byName.get('dsh-skill-graft').id, 'perrylink-skill-graft');
   assert.equal(byName.get('dsh-skill-graft').config.autoHydrate, true);
   assert.equal(byName.get('dsh-skill-graft').config.passiveRules, true);
-  assert.equal(byName.get('dsh-lsp').config.servers.typescript.command, 'typescript-language-server');
-  assert.deepEqual(byName.get('dsh-lsp').config.servers.typescript.args, ['--stdio']);
-  assert.deepEqual(byName.get('dsh-lsp').config.servers.rust.args, []);
+  assert.equal(byName.get('dsh-lsp-actions').config.servers.typescript.command, 'typescript-language-server');
+  assert.deepEqual(byName.get('dsh-lsp-actions').config.servers.typescript.args, ['--stdio']);
+  assert.deepEqual(byName.get('dsh-lsp-actions').config.servers.rust.args, []);
   assert.equal(byName.get('dsh-keyseam').id, 'perrylink-secret-seam');
   assert.equal(byName.get('dsh-keyseam').config.enabled, true);
   assert.equal(byName.get('dsh-keyseam').config.strictHostBinding, true);

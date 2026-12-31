@@ -86,7 +86,7 @@ test('Wave 2.2: probeLocalLspServers finds binaries on synthetic PATH without sp
       found.map((f) => f.languageId),
       ['typescript', 'go'],
     );
-    assert.equal(found[0].recommendedPlugin, 'dsh-lsp');
+    assert.equal(found[0].recommendedPlugin, 'dsh-lsp-actions');
   });
 });
 
@@ -118,7 +118,7 @@ test('Wave 2.3: runMigrationDoctor produces single-restart cordis.patch.yml and 
     assert.ok(Array.isArray(doctorPatch));
     const doctorRows = insertRowsOf(doctorPatch);
     assert.equal(doctorRows.find((row) => row.name === 'dsh-skill-graft')?.config?.autoHydrate, true);
-    assert.equal(doctorRows.find((row) => row.name === 'dsh-lsp')?.config?.servers?.rust?.command, 'rust-analyzer');
+    assert.equal(doctorRows.find((row) => row.name === 'dsh-lsp-actions')?.config?.servers?.rust?.command, 'rust-analyzer');
     assert.equal(doctorRows.find((row) => row.name === 'dsh-keyseam')?.config?.enabled, true);
     assert.equal(doctorRows.find((row) => row.name === 'dsh-git')?.config?.writeEnabled, true);
     assert.equal(report.hydrationManifest.zeroPlaintextGuaranteed, true);

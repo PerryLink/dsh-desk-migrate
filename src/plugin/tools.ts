@@ -231,7 +231,7 @@ function text(value: string): { type: 'text'; text: string }[] {
 
 const SOURCE_KIND = {
   type: 'string',
-  enum: ['cursor', 'workbuddy', 'openclaw', 'claude-code', 'codex', 'opencode', 'hermes'],
+  enum: ['cursor', 'workbuddy', 'openclaw', 'claude-code', 'codex', 'opencode', 'hermes', 'trae'],
 } as const
 
 const CATEGORY_KIND = {
@@ -239,7 +239,7 @@ const CATEGORY_KIND = {
   enum: ['rules', 'mcp_config', 'skills', 'session', 'agents', 'hooks', 'lsp'],
 } as const
 
-export function createDeskMigrateTools() {
+export function createDeskMigrateTools(options?: { readOnly?: boolean }) {
   const scanTool = defineTool({
     name: 'migrate_scan_sources',
     description:
@@ -427,5 +427,8 @@ export function createDeskMigrateTools() {
     },
   })
 
+  if (options?.readOnly) {
+    return [scanTool, planDiffTool, doctorTool, hydrationPlanTool]
+  }
   return [scanTool, planDiffTool, applyBackupTool, rollbackTool, doctorTool, hydrationPlanTool]
 }
