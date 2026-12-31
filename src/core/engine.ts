@@ -59,7 +59,7 @@ const SECRET_PATTERNS: Array<{ name: string; regex: RegExp }> = [
   { name: 'url_userinfo', regex: /([a-z][a-z0-9+.-]*:\/\/)([^/\s:@]+):([^/\s@]+)@/gi },
   {
     name: 'env_secret_kv',
-    regex: /\b((?:(?:DEEPSEEK|OPENAI|ANTHROPIC|GITHUB|SLACK|API|AUTH|ACCESS|SECRET|PRIVATE|DB|DATABASE)[A-Z0-9_]*)?(?:API_KEY|KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD))\s*[:=]\s*(['"]?)([^\s'",;]{6,})\2/gi,
+    regex: /\b((?:(?:DEEPSEEK|OPENAI|ANTHROPIC|GITHUB|SLACK|API|AUTH|ACCESS|SECRET|PRIVATE|DB|DATABASE)[A-Z0-9_]*)?(?:API_KEY|KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD))['"]?\s*[:=]\s*(['"]?)([^\s'",;}\]]{6,})\2/gi,
   },
 ];
 
@@ -188,6 +188,7 @@ export function scanMigrateSources(input: {
       addWalk(join(absRoot, '.hermes', 'skills'), 'skills', 'migrated/hermes/skills');
       addWalk(join(absRoot, '.hermes', 'memories'), 'session', 'migrated/hermes/memories');
     }
+    addFile(join(absRoot, '.env'), 'mcp_config', `migrated/${src.source}`);
 
     for (const c of candidates) {
       const st = statSync(c.filePath);
