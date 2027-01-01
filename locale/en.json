@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Desk Migrate",
+    "description": "Five-step local-only migrator from Cursor, Claude Code, Codex, Trae, WorkBuddy, OpenClaw, OpenCode, and Hermes to DeepSeek Harness with secret stripping and snapshot rollback.",
+    "detail": "docs/MARKET-en.md"
+  }
+}

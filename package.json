@@ -4,6 +4,7 @@
   "description": "Unified guarded migrator & Migration Doctor from Cursor, WorkBuddy, OpenClaw, Claude Code, Codex, OpenCode, and Hermes to DSH with plaintext secret stripping, LSP probing, single-restart cordis.patch.yml, and full rollback",
   "license": "Apache-2.0",
   "author": "PerryLink",
+  "icon": "icon.svg",
   "type": "module",
   "packageManager": "pnpm@11.28.5",
   "engines": {
@@ -19,13 +20,17 @@
     "./core": {
       "types": "./dist/core/engine.d.ts",
       "import": "./dist/core/engine.js"
-    }
+    },
+    "./locale/*.json": "./locale/*.json"
   },
   "files": [
     "dist",
     "cordis.patch.yml",
+    "icon.svg",
+    "locale/*.json",
     "README.md",
     "README-*.md",
+    "docs/*.md",
     "docs/assets/*.svg",
     "LICENSE"
   ],
@@ -46,6 +51,36 @@
       "openclaw",
       "keyseam"
     ]
+  },
+  "dshWorkshop": {
+    "schema": "omdsh-workshop-package/v1",
+    "type": "plugin",
+    "integration": {
+      "protocol": "harness-profile",
+      "artifact": "cordis.patch.yml"
+    },
+    "install": {
+      "mode": "transactional",
+      "adapter": "profile-bundle",
+      "failurePolicy": "generation-rollback",
+      "touchesCurrentBeforeActivation": false
+    },
+    "lifecycle": {
+      "activation": "restart-profile",
+      "dispose": "supported"
+    },
+    "permissions": [
+      "filesystem:read",
+      "filesystem:write-transactional",
+      "network:none"
+    ],
+    "compatibility": {
+      "dshVersions": [
+        "0.4.0-rc.1",
+        "0.4.0-rc.2",
+        "0.4.1-alpha.1"
+      ]
+    }
   },
   "keywords": [
     "deepseek-harness",

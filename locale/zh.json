@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "桌面 Agent 安全迁移",
+    "description": "面向 DeepSeek Harness 的五步全本机安全迁移插件：支持 Cursor、Claude Code、Codex、Trae 等 8 大工具，零外网、明文密钥自动剥离与快照回滚。",
+    "detail": "docs/MARKET-zh.md"
+  }
+}
