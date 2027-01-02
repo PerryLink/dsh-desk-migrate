@@ -1,6 +1,6 @@
 {
   "name": "dsh-desk-migrate",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Unified guarded migrator & Migration Doctor from Cursor, WorkBuddy, OpenClaw, Claude Code, Codex, OpenCode, and Hermes to DSH with plaintext secret stripping, LSP probing, single-restart cordis.patch.yml, and full rollback",
   "license": "Apache-2.0",
   "author": "PerryLink",
