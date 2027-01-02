@@ -49,3 +49,9 @@ Start with a read-only pass: ask your agent to run `migrate_scan_sources` and `m
 | Key | Default | Description |
 | :--- | :--- | :--- |
 | `readOnly` | `false` | When `true`, registers only read-only scan and planning tools |
+
+## Security & Privacy Boundaries
+
+- **Local-only execution (zero network egress)**: All scanning, diff planning, secret stripping, snapshot backups, and rollbacks run strictly on the local filesystem with no outbound requests.
+- **Read-only source directories**: Never modifies or deletes original configs in Cursor, WorkBuddy, OpenClaw, Trae, Claude Code, Codex, OpenCode, or Hermes so tools can coexist safely during transition.
+- **Zero plaintext secret exposure & reversible writes**: Masks detected secrets as `sk-xxx****xxx` in model responses, rewrites disk writes to `${KEYSEAM_REF:keyseam://migrated/...}`, and saves a timestamped `snapshot-manifest.json` before overwriting any target for lossless rollback.

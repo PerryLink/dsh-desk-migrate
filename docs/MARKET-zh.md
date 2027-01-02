@@ -49,3 +49,9 @@ dsh plugin --profile <name> add dsh-desk-migrate
 | 配置键 | 默认值 | 说明 |
 | :--- | :--- | :--- |
 | `readOnly` | `false` | 设为 `true` 时仅注册只读扫描与规划工具，不注册写入与回滚工具 |
+
+## 安全与隐私边界
+
+- **全本机零外网（Plugin Local-Only）**：所有扫描、差异对比、密钥剥离、快照备份与回滚均在本地文件系统完成，插件不发起任何外网请求。
+- **源目录绝对只读**：绝不修改或删除 Cursor、WorkBuddy、OpenClaw、Trae、Claude Code、Codex、OpenCode 与 Hermes 原始配置目录，支持新旧工具并行过渡。
+- **零明文密钥入模与可逆落盘**：检出的密钥在模型输出中强制掩码为 `sk-xxx****xxx`，写入目标文件前替换为 `${KEYSEAM_REF:keyseam://migrated/...}`，并在覆盖任何目标前生成带时间戳的 `snapshot-manifest.json` 供一键无损回滚。
